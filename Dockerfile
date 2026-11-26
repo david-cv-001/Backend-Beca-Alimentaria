@@ -6,9 +6,12 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
+ENV MODELS_DIR=/app/models
+
 RUN apt-get update && apt-get install -y --no-install-recommends \
     build-essential \
     curl \
+    libgomp1 \
     libpq-dev \
     && rm -rf /var/lib/apt/lists/*
 
@@ -22,6 +25,8 @@ RUN uv sync --frozen --no-dev --no-install-project 2>/dev/null \
 
 # 2) Copia el código y termina de instalar (ahora sí incluye el paquete `app`).
 COPY . .
+# Modelos verificados dentro de la imagen: no hay descargas en tiempo de ejecución.
+RUN bash scripts/download_models.sh "$MODELS_DIR"
 RUN uv sync --frozen --no-dev 2>/dev/null || uv sync --no-dev
 
 EXPOSE 8080

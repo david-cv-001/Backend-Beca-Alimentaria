@@ -11,6 +11,8 @@ from app.core.config import settings
 from app.db.base import Base
 from app.db.session import get_session
 from app.main import app
+from app.modules.biometrics import models as biometrics_models  # noqa: F401
+from app.modules.students import models as students_models  # noqa: F401
 from app.modules.tenants import models as tenants_models  # noqa: F401
 from app.modules.users import models as users_models  # noqa: F401
 

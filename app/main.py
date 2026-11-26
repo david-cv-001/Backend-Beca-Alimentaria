@@ -8,6 +8,7 @@ from app.core.config import settings
 from app.core.errors import register_exception_handlers
 from app.core.logging import setup_logging
 from app.modules.auth.router import router as auth_router
+from app.modules.students.router import router as students_router
 from app.modules.tenants.router import router as tenants_router
 from app.modules.users.router import router as users_router
 
@@ -15,12 +16,9 @@ from app.modules.users.router import router as users_router
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     setup_logging()
-    try:
-        from app.modules.biometrics.loader import preload_models
+    from app.modules.biometrics.loader import preload_models
 
-        await preload_models()
-    except Exception:
-        pass
+    await preload_models()
     yield
 
 
@@ -48,6 +46,7 @@ register_exception_handlers(app)
 app.include_router(auth_router, prefix=settings.api_v1_prefix)
 app.include_router(tenants_router, prefix=settings.api_v1_prefix)
 app.include_router(users_router, prefix=settings.api_v1_prefix)
+app.include_router(students_router, prefix=settings.api_v1_prefix)
 
 
 @app.get("/health", tags=["health"])

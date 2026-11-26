@@ -11,6 +11,8 @@ from app.db.base import Base
 
 # Import models to ensure metadata is populated.
 # Al crear un módulo nuevo (students, attendance, ...), agrega aquí su import.
+from app.modules.biometrics import models as biometrics_models  # noqa: F401
+from app.modules.students import models as students_models  # noqa: F401
 from app.modules.tenants import models as tenants_models  # noqa: F401
 from app.modules.users import models as users_models  # noqa: F401
 

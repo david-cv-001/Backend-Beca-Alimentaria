@@ -1,7 +1,10 @@
 # 0005 - Biometrics Model and Threshold
 
-- Status: Accepted
+- Status: Superseded by ADR 0007 (model, detector, metric, threshold and embedding size)
 - Date: 2026-10-21
+
+> Historical record. ADR 0007 replaces the model decisions below with YuNet + SFace +
+> MiniFASNet and a 128-dimensional embedding. The privacy decisions remain in ADR 0006.
 
 ## Context
 Facial recognition for attendance. Cameras unknown. Must be tolerant to prescription glasses (non-dark), handle lighting variation, reject dark glasses strictly per requirement. Must run within reasonable time.

@@ -5,12 +5,12 @@ Backend para el sistema de asistencia con reconocimiento facial para becas alime
 ## Stack
 - Python 3.12
 - FastAPI
-- PostgreSQL 16 + pgvector
+- PostgreSQL 16 + pgvector (embeddings `vector(128)`)
 - SQLAlchemy 2.0 (async)
 - Alembic
 - Pydantic v2
 - PyJWT + pwdlib (argon2)
-- DeepFace (opcional)
+- YuNet + SFace + MiniFASNet (ONNX, CPU), modelos descargados con SHA-256 verificado
 
 ## Alcance inicial
 - Módulo de Tenants (Cafeterías)
@@ -28,8 +28,11 @@ make env
 # Levantar infraestructura (Postgres + pgvector)
 make up-infra
 
-# Instalar dependencias
-make install
+# Instalar dependencias (incluye el extra de biometría)
+make install-bio
+
+# Descargar modelos ONNX (solo desarrollo local; en Docker se hace en el build)
+./scripts/download_models.sh ./models
 
 # Ejecutar migraciones
 make migrate
@@ -84,11 +87,12 @@ make down               # o: docker compose down
 ## Documentación
 - [Convenciones](docs/CONVENTIONS.md)
 - [Vocabulario dominio](docs/vocabulary.md)
-- [ADR's](docs/adr/)
+- [ADR's](docs/adr/) — la biometría se rige por [0007](docs/adr/0007-facial-engine-onnx.md) y [0006](docs/adr/0006-biometric-data-privacy.md)
 - Especificación de Tenants y Usuarios: `/home/davidcv/proyectos/documentacion/beca_alimentaria/`
 
 ## Notas
 - Todo el código va en **inglés**. Excepciones: mensajes de error al usuario final en español (concentrados en handlers).
 - Aislamiento por tenant aplicado automáticamente. No filtrar tenant manualmente en services.
 - Consultas nativas deben filtrar `tenant_id` explícitamente.
-- Embeddings biométricos se almacenarán con `pgvector` (vector(512)), nunca imágenes originales.
+- Los rostros se asocian a `students` (no a usuarios operadores); los embeddings se guardan en `pgvector` como `vector(128)` con `model_version`, nunca las imágenes originales.
+- El arranque falla si faltan los modelos en `MODELS_DIR` (por defecto `/app/models`); en Docker se descargan y verifican durante el build.
