@@ -37,5 +37,7 @@ calibrated with real cameras and lighting (`scripts/calibrate_faces.py`, planned
   or a second versioned column; `model_version` makes the transition explicit.
 - Thresholds are provisional until calibration with real faces; a too-low threshold admits
   the wrong person, a too-high one rejects the rightful student.
-- The MiniFASNet input layout (128x128, `/255` normalization, `[real, spoof]` logit order)
-  must be verified against the upstream README before trusting liveness results.
+- The MiniFASNet contract was verified against the upstream `demo.py` and `src/inference`:
+  128x128 RGB letterbox crop, `/255` normalization, CHW float32, logits ordered
+  `[real, spoof]`. The engine validates input/output shapes at load time and uses
+  `real - spoof` as the liveness score.

@@ -7,9 +7,8 @@ from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import UUIDPrimaryKeyMixin
+from app.modules.biometrics.constants import EMBEDDING_DIM, MODEL_VERSION
 
-EMBEDDING_DIM = 128
-MODEL_VERSION = "sface-2021dec-v1"
 ATTEMPT_RESULTS = ("MATCH", "NO_MATCH", "NO_FACE", "LIVENESS_FAILED", "ERROR")
 
 
@@ -32,7 +31,7 @@ class FaceEmbedding(UUIDPrimaryKeyMixin):
         nullable=False,
     )
     embedding: Mapped[list[float]] = mapped_column(Vector(EMBEDDING_DIM), nullable=False)
-    model_version: Mapped[str] = mapped_column(String(50), nullable=False)
+    model_version: Mapped[str] = mapped_column(String(50), nullable=False, default=MODEL_VERSION)
     quality_score: Mapped[float | None] = mapped_column(Float, nullable=True)
     created_by: Mapped[uuid.UUID | None] = mapped_column(
         PG_UUID(as_uuid=True),
