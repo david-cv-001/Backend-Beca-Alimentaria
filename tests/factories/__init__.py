@@ -4,12 +4,15 @@ Crean entidades en la sesión del test (que se revierte al terminar), sin
 depender de datos sembrados ni de la base de desarrollo.
 """
 
-from datetime import time
+from datetime import date, time
 
 from httpx import AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.security import hash_password
+from app.modules.benefits.constants import DEFAULT_TIMEZONE
+from app.modules.benefits.models import BenefitPeriod
+from app.modules.students.models import Student
 from app.modules.tenants.models import Tenant
 from app.modules.users.models import User
 from app.shared.types import Role
@@ -33,6 +36,8 @@ async def create_tenant(
     breakfast_end: time = DEFAULT_BREAKFAST_END,
     lunch_start: time = DEFAULT_LUNCH_START,
     lunch_end: time = DEFAULT_LUNCH_END,
+    capacity: int = 0,
+    timezone: str = DEFAULT_TIMEZONE,
     active: bool = True,
 ) -> Tenant:
     tenant = Tenant(
@@ -43,11 +48,59 @@ async def create_tenant(
         breakfast_end=breakfast_end,
         lunch_start=lunch_start,
         lunch_end=lunch_end,
+        capacity=capacity,
+        timezone=timezone,
         active=active,
     )
     session.add(tenant)
     await session.flush()
     return tenant
+
+
+async def create_student(
+    session: AsyncSession,
+    *,
+    tenant: Tenant,
+    student_number: str = "1234567890",
+    full_name: str = "Becario de Prueba",
+    program_code: str | None = "LE03",
+    rfid: str | None = None,
+    active: bool = True,
+) -> Student:
+    student = Student(
+        tenant=tenant,
+        student_number=student_number,
+        full_name=full_name,
+        program_code=program_code,
+        rfid=rfid,
+        active=active,
+    )
+    session.add(student)
+    await session.flush()
+    return student
+
+
+async def create_benefit_period(
+    session: AsyncSession,
+    *,
+    code: str = "2026-2027A",
+    total_slots: int = 500,
+    absence_limit: int = 6,
+    active: bool = True,
+    start_date: date = date(2026, 10, 1),
+    end_date: date = date(2027, 1, 25),
+) -> BenefitPeriod:
+    period = BenefitPeriod(
+        code=code,
+        start_date=start_date,
+        end_date=end_date,
+        total_slots=total_slots,
+        absence_limit=absence_limit,
+        active=active,
+    )
+    session.add(period)
+    await session.flush()
+    return period
 
 
 async def create_user(

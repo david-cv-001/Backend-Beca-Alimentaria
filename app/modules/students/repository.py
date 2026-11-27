@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import contains_eager
 
 from app.core.errors import BadRequestException
+from app.modules.benefits.models import StudentAssignment
 from app.modules.students.models import Student
 from app.modules.tenants.models import Tenant
 
@@ -28,10 +29,25 @@ class StudentRepository:
     def __init__(self, session: AsyncSession) -> None:
         self.session = session
 
-    def _base(self, tenant_id: UUID | None) -> Select[Any]:
+    def _base(
+        self,
+        tenant_id: UUID | None,
+        *,
+        assignment_status: str | None = None,
+        period_id: UUID | None = None,
+    ) -> Select[Any]:
         stmt = select(Student).join(Student.tenant).options(contains_eager(Student.tenant))
         if tenant_id is not None:
             stmt = stmt.where(Student.tenant_id == tenant_id)
+        if assignment_status is not None:
+            if period_id is None:
+                raise BadRequestException("No hay un periodo de beca activo")
+            stmt = stmt.join(
+                StudentAssignment,
+                (StudentAssignment.student_id == Student.id)
+                & (StudentAssignment.benefit_period_id == period_id)
+                & (StudentAssignment.status == assignment_status),
+            )
         return stmt
 
     def _ordered(self, stmt: Select[Any], sort_field: str, sort_direction: str) -> Select[Any]:
@@ -48,15 +64,33 @@ class StudentRepository:
         limit: int,
         sort_field: str,
         sort_direction: str,
+        assignment_status: str | None = None,
+        period_id: UUID | None = None,
     ) -> list[Student]:
-        stmt = self._ordered(self._base(tenant_id), sort_field, sort_direction)
+        base = self._base(tenant_id, assignment_status=assignment_status, period_id=period_id)
+        stmt = self._ordered(base, sort_field, sort_direction)
         result = await self.session.scalars(stmt.offset(offset).limit(limit))
         return list(result)
 
-    async def count(self, *, tenant_id: UUID | None) -> int:
+    async def count(
+        self,
+        *,
+        tenant_id: UUID | None,
+        assignment_status: str | None = None,
+        period_id: UUID | None = None,
+    ) -> int:
         stmt = select(func.count()).select_from(Student)
         if tenant_id is not None:
             stmt = stmt.where(Student.tenant_id == tenant_id)
+        if assignment_status is not None:
+            if period_id is None:
+                raise BadRequestException("No hay un periodo de beca activo")
+            stmt = stmt.join(
+                StudentAssignment,
+                (StudentAssignment.student_id == Student.id)
+                & (StudentAssignment.benefit_period_id == period_id)
+                & (StudentAssignment.status == assignment_status),
+            )
         return await self.session.scalar(stmt) or 0
 
     async def find_by_id(

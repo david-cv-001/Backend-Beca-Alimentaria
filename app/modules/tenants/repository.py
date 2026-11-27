@@ -45,6 +45,11 @@ class TenantRepository:
     async def find_by_id(self, tenant_id: UUID) -> Tenant | None:
         return await self.session.get(Tenant, tenant_id)
 
+    async def find_by_id_for_update(self, tenant_id: UUID) -> Tenant | None:
+        """Bloquea la cafetería mientras se cambia su cupo (evita sobreasignar)."""
+        stmt = select(Tenant).where(Tenant.id == tenant_id).with_for_update()
+        return await self.session.scalar(stmt)
+
     async def find_by_folio(self, folio: str, *, exclude_id: UUID | None = None) -> Tenant | None:
         stmt = select(Tenant).where(func.lower(Tenant.folio) == folio.lower())
         if exclude_id is not None:

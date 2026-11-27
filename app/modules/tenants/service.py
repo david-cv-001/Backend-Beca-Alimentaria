@@ -39,6 +39,8 @@ class TenantService:
             breakfast_end=data.breakfast_end,
             lunch_start=data.lunch_start,
             lunch_end=data.lunch_end,
+            capacity=data.capacity,
+            timezone=data.timezone,
             active=data.active,
         )
         await self.repository.add(tenant)
@@ -56,6 +58,8 @@ class TenantService:
         tenant.breakfast_end = data.breakfast_end
         tenant.lunch_start = data.lunch_start
         tenant.lunch_end = data.lunch_end
+        tenant.capacity = data.capacity
+        tenant.timezone = data.timezone
         tenant.active = data.active
         if not data.active:
             await self.repository.deactivate_users(tenant_id)

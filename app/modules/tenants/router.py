@@ -6,6 +6,10 @@ from fastapi import APIRouter, Depends, status
 from app.core.pagination import PageParams, Pagination
 from app.db.session import SessionDep
 from app.modules.auth.dependencies import require_roles
+from app.modules.benefits.repository import BenefitRepository
+from app.modules.benefits.service import BenefitService
+from app.modules.students.repository import StudentRepository
+from app.modules.tenants.models import Tenant
 from app.modules.tenants.repository import TenantRepository
 from app.modules.tenants.schemas import (
     CreateTenantRequest,
@@ -37,6 +41,29 @@ def get_tenant_service(session: SessionDep) -> TenantService:
 TenantServiceDep = Annotated[TenantService, Depends(get_tenant_service)]
 
 
+def get_benefit_service(session: SessionDep) -> BenefitService:
+    return BenefitService(
+        BenefitRepository(session),
+        TenantRepository(session),
+        StudentRepository(session),
+    )
+
+
+BenefitServiceDep = Annotated[BenefitService, Depends(get_benefit_service)]
+
+
+async def _tenant_response(tenant: Tenant, benefit_service: BenefitService) -> TenantResponse:
+    """Añade los contadores de cupo calculados para el periodo activo."""
+    counts = await benefit_service.get_capacity(tenant.id)
+    return TenantResponse.from_tenant(
+        tenant,
+        period_code=counts.period_code,
+        assigned_count=counts.assigned_count,
+        available_slots=counts.available_slots,
+        waitlist_count=counts.waitlist_count,
+    )
+
+
 @router.get(
     "",
     response_model=PaginatedResponse[TenantResponse],
@@ -47,10 +74,14 @@ async def list_tenants(
     _: SuperadminDep,
     params: TenantPageParamsDep,
     service: TenantServiceDep,
+    benefit_service: BenefitServiceDep,
 ) -> PaginatedResponse[TenantResponse]:
     page = await service.list_tenants(params)
+    responses: list[TenantResponse] = []
+    for tenant in page.items:
+        responses.append(await _tenant_response(tenant, benefit_service))
     return PaginatedResponse(
-        data=[TenantResponse.model_validate(tenant) for tenant in page.items],
+        data=responses,
         pagination=Pagination.build(params, page.total),
     )
 
@@ -65,9 +96,10 @@ async def get_tenant(
     tenant_id: UUID,
     _: SuperadminDep,
     service: TenantServiceDep,
+    benefit_service: BenefitServiceDep,
 ) -> ApiResponse[TenantResponse]:
     tenant = await service.get_tenant(tenant_id)
-    return ApiResponse(data=TenantResponse.model_validate(tenant))
+    return ApiResponse(data=await _tenant_response(tenant, benefit_service))
 
 
 @router.post(
@@ -81,9 +113,10 @@ async def create_tenant(
     payload: CreateTenantRequest,
     _: SuperadminDep,
     service: TenantServiceDep,
+    benefit_service: BenefitServiceDep,
 ) -> ApiResponse[TenantResponse]:
     tenant = await service.create_tenant(payload)
-    return ApiResponse(data=TenantResponse.model_validate(tenant))
+    return ApiResponse(data=await _tenant_response(tenant, benefit_service))
 
 
 @router.put(
@@ -97,9 +130,10 @@ async def update_tenant(
     payload: UpdateTenantRequest,
     _: SuperadminDep,
     service: TenantServiceDep,
+    benefit_service: BenefitServiceDep,
 ) -> ApiResponse[TenantResponse]:
     tenant = await service.update_tenant(tenant_id, payload)
-    return ApiResponse(data=TenantResponse.model_validate(tenant))
+    return ApiResponse(data=await _tenant_response(tenant, benefit_service))
 
 
 @router.patch(
@@ -113,6 +147,7 @@ async def change_tenant_status(
     payload: TenantStatusRequest,
     _: SuperadminDep,
     service: TenantServiceDep,
+    benefit_service: BenefitServiceDep,
 ) -> ApiResponse[TenantResponse]:
     tenant = await service.change_status(tenant_id, payload.active)
-    return ApiResponse(data=TenantResponse.model_validate(tenant))
+    return ApiResponse(data=await _tenant_response(tenant, benefit_service))

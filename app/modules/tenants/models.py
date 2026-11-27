@@ -1,9 +1,10 @@
 from datetime import time
 
-from sqlalchemy import Boolean, Index, String, Time, text
+from sqlalchemy import Boolean, Index, Integer, String, Time, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base, BaseAuditMixin, UUIDPrimaryKeyMixin
+from app.modules.benefits.constants import DEFAULT_TIMEZONE
 
 
 class Tenant(UUIDPrimaryKeyMixin, BaseAuditMixin, Base):
@@ -25,6 +26,12 @@ class Tenant(UUIDPrimaryKeyMixin, BaseAuditMixin, Base):
     )
     lunch_start: Mapped[time] = mapped_column(Time, nullable=False, server_default=text("'13:00'"))
     lunch_end: Mapped[time] = mapped_column(Time, nullable=False, server_default=text("'16:00'"))
+
+    # Cupo de fichas de beca alimentaria y zona horaria para el cierre de ventanas.
+    capacity: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
+    timezone: Mapped[str] = mapped_column(
+        String(63), nullable=False, server_default=DEFAULT_TIMEZONE
+    )
 
     active: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("TRUE"))
 

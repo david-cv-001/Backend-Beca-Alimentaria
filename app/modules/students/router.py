@@ -1,14 +1,17 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Query, status
 
 from app.core.pagination import PageParams, Pagination
 from app.db.session import SessionDep
 from app.modules.auth.dependencies import require_roles
+from app.modules.benefits.repository import BenefitRepository
 from app.modules.students.repository import StudentRepository
 from app.modules.students.schemas import (
     CreateStudentRequest,
+    CredentialRequest,
+    CredentialResponse,
     StudentResponse,
     StudentStatusRequest,
     UpdateStudentRequest,
@@ -33,7 +36,11 @@ StudentPageParamsDep = Annotated[StudentPageParams, Depends(StudentPageParams)]
 
 
 def get_student_service(session: SessionDep) -> StudentService:
-    return StudentService(StudentRepository(session), TenantRepository(session))
+    return StudentService(
+        StudentRepository(session),
+        TenantRepository(session),
+        BenefitRepository(session),
+    )
 
 
 StudentServiceDep = Annotated[StudentService, Depends(get_student_service)]
@@ -49,10 +56,11 @@ async def list_students(
     requester: ReaderDep,
     params: StudentPageParamsDep,
     service: StudentServiceDep,
+    assignment_status: Annotated[str | None, Query(alias="assignmentStatus")] = None,
 ) -> PaginatedResponse[StudentResponse]:
-    page = await service.list_students(requester, params)
+    page = await service.list_students(requester, params, assignment_status=assignment_status)
     return PaginatedResponse(
-        data=[StudentResponse.from_student(student) for student in page.items],
+        data=await service.build_responses(page.items),
         pagination=Pagination.build(params, page.total),
     )
 
@@ -69,7 +77,7 @@ async def get_student(
     service: StudentServiceDep,
 ) -> ApiResponse[StudentResponse]:
     student = await service.get_student(requester, student_id)
-    return ApiResponse(data=StudentResponse.from_student(student))
+    return ApiResponse(data=await service.build_response(student))
 
 
 @router.post(
@@ -85,7 +93,7 @@ async def create_student(
     service: StudentServiceDep,
 ) -> ApiResponse[StudentResponse]:
     student = await service.create_student(requester, payload)
-    return ApiResponse(data=StudentResponse.from_student(student))
+    return ApiResponse(data=await service.build_response(student))
 
 
 @router.put(
@@ -101,7 +109,7 @@ async def update_student(
     service: StudentServiceDep,
 ) -> ApiResponse[StudentResponse]:
     student = await service.update_student(requester, student_id, payload)
-    return ApiResponse(data=StudentResponse.from_student(student))
+    return ApiResponse(data=await service.build_response(student))
 
 
 @router.patch(
@@ -117,4 +125,35 @@ async def change_student_status(
     service: StudentServiceDep,
 ) -> ApiResponse[StudentResponse]:
     student = await service.change_status(requester, student_id, payload.active)
-    return ApiResponse(data=StudentResponse.from_student(student))
+    return ApiResponse(data=await service.build_response(student))
+
+
+@router.put(
+    "/{student_id}/credential",
+    response_model=ApiResponse[CredentialResponse],
+    name="STUDENT_CREDENTIAL_SET",
+    summary="Asignar credencial RFID (sin unicidad)",
+)
+async def set_credential(
+    student_id: UUID,
+    payload: CredentialRequest,
+    requester: ManagerDep,
+    service: StudentServiceDep,
+) -> ApiResponse[CredentialResponse]:
+    masked = await service.set_credential(requester, student_id, payload.rfid)
+    return ApiResponse(data=CredentialResponse(rfid_masked=masked))
+
+
+@router.delete(
+    "/{student_id}/credential",
+    response_model=ApiResponse[CredentialResponse],
+    name="STUDENT_CREDENTIAL_DELETE",
+    summary="Quitar credencial RFID",
+)
+async def clear_credential(
+    student_id: UUID,
+    requester: ManagerDep,
+    service: StudentServiceDep,
+) -> ApiResponse[CredentialResponse]:
+    await service.clear_credential(requester, student_id)
+    return ApiResponse(data=CredentialResponse(rfid_masked=None))

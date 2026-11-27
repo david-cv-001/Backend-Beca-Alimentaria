@@ -1,8 +1,11 @@
 from datetime import datetime, time
 from uuid import UUID
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import Field, ValidationInfo, field_serializer, field_validator
 
+from app.modules.benefits.constants import DEFAULT_TIMEZONE
+from app.modules.tenants.models import Tenant
 from app.shared.schemas import CamelModel
 
 FOLIO_PATTERN = r"^[A-Z0-9][A-Z0-9-]{2,19}$"
@@ -29,7 +32,21 @@ class TenantWriteRequest(CamelModel):
     lunch_start: time = Field(examples=["13:00"])
     lunch_end: time = Field(examples=["16:00"])
 
+    capacity: int = Field(default=0, ge=0)
+    timezone: str = Field(default=DEFAULT_TIMEZONE, max_length=63)
     active: bool = True
+
+    @field_validator("timezone", mode="before")
+    @classmethod
+    def _normalize_timezone(cls, value: object) -> object:
+        if not isinstance(value, str):
+            return value
+        name = value.strip()
+        try:
+            ZoneInfo(name)
+        except (ZoneInfoNotFoundError, ValueError) as exc:
+            raise ValueError("La zona horaria no es válida") from exc
+        return name
 
     @field_validator("folio", mode="before")
     @classmethod
@@ -81,8 +98,44 @@ class TenantResponse(CamelModel):
     breakfast_end: time
     lunch_start: time
     lunch_end: time
+    capacity: int = 0
+    timezone: str = DEFAULT_TIMEZONE
+    assigned_count: int = 0
+    available_slots: int = 0
+    waitlist_count: int = 0
+    period_code: str | None = None
     active: bool
     created_at: datetime
+
+    @classmethod
+    def from_tenant(
+        cls,
+        tenant: "Tenant",
+        *,
+        period_code: str | None = None,
+        assigned_count: int = 0,
+        available_slots: int = 0,
+        waitlist_count: int = 0,
+    ) -> "TenantResponse":
+        """Construye la respuesta con los contadores de cupo ya calculados."""
+        return cls(
+            id=tenant.id,
+            folio=tenant.folio,
+            name=tenant.name,
+            representative=tenant.representative,
+            breakfast_start=tenant.breakfast_start,
+            breakfast_end=tenant.breakfast_end,
+            lunch_start=tenant.lunch_start,
+            lunch_end=tenant.lunch_end,
+            capacity=tenant.capacity,
+            timezone=tenant.timezone,
+            assigned_count=assigned_count,
+            available_slots=available_slots,
+            waitlist_count=waitlist_count,
+            period_code=period_code,
+            active=tenant.active,
+            created_at=tenant.created_at,
+        )
 
     @field_serializer(*MEAL_TIME_FIELDS)
     def _serialize_meal_time(self, value: time) -> str:

@@ -1,0 +1,6 @@
+from typing import Final
+
+ASSIGNMENT_STATUSES: Final = ("ASSIGNED", "WAITLIST", "RELEASED", "REVOKED")
+DEFAULT_ABSENCE_LIMIT: Final = 6
+DEFAULT_TIMEZONE: Final = "America/Mexico_City"
+SIX_ABSENCES_REASON: Final = "SIX_ABSENCES"

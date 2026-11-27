@@ -5,6 +5,7 @@ from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base, BaseAuditMixin, UUIDPrimaryKeyMixin
+from app.modules.students.constants import RFID_MAX_LENGTH
 from app.modules.tenants.models import Tenant
 
 
@@ -23,6 +24,8 @@ class Student(UUIDPrimaryKeyMixin, BaseAuditMixin, Base):
     )
     student_number: Mapped[str] = mapped_column(String(30), nullable=False)
     full_name: Mapped[str] = mapped_column(String(120), nullable=False)
+    program_code: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    rfid: Mapped[str | None] = mapped_column(String(RFID_MAX_LENGTH), nullable=True)
     active: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("TRUE"))
 
     tenant: Mapped[Tenant] = relationship(lazy="joined")
@@ -31,6 +34,7 @@ class Student(UUIDPrimaryKeyMixin, BaseAuditMixin, Base):
         UniqueConstraint("tenant_id", "student_number", name="uq_students_tenant_number"),
         Index("ix_students_tenant_id", "tenant_id"),
         Index("ix_students_active", "active"),
+        Index("ix_students_rfid", "rfid"),
     )
 
     def __repr__(self) -> str:
