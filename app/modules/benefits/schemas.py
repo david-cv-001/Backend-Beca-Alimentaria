@@ -1,6 +1,8 @@
 from datetime import date
 from uuid import UUID
 
+from pydantic import Field
+
 from app.modules.benefits.models import StudentAssignment
 from app.shared.schemas import CamelModel
 
@@ -52,10 +54,16 @@ class BenefitPeriodResponse(CamelModel):
     waitlist_count: int = 0
 
 
+class SetCapacityRequest(CamelModel):
+    capacity: int = Field(ge=0)
+
+
 class CapacityResponse(CamelModel):
     tenant_id: UUID
+    period_id: UUID | None
     period_code: str | None
     capacity: int
     assigned_count: int
     available_slots: int
     waitlist_count: int
+    is_override: bool

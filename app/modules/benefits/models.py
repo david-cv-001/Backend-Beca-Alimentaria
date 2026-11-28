@@ -40,6 +40,32 @@ class BenefitPeriod(UUIDPrimaryKeyMixin, BaseAuditMixin, Base):
         return f"<BenefitPeriod code={self.code!r}>"
 
 
+class TenantPeriodCapacity(UUIDPrimaryKeyMixin, BaseAuditMixin, Base):
+    """Cupo concreto de una cafetería en un periodo.
+
+    Si no existe fila, se usa ``tenants.capacity`` como valor por defecto.
+    """
+
+    __tablename__ = "tenant_period_capacities"
+
+    tenant_id: Mapped[uuid.UUID] = mapped_column(
+        PG_UUID(as_uuid=True),
+        ForeignKey("tenants.id", ondelete="RESTRICT"),
+        nullable=False,
+    )
+    benefit_period_id: Mapped[uuid.UUID] = mapped_column(
+        PG_UUID(as_uuid=True),
+        ForeignKey("benefit_periods.id", ondelete="RESTRICT"),
+        nullable=False,
+    )
+    capacity: Mapped[int] = mapped_column(Integer, nullable=False)
+
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "benefit_period_id", name="uq_tenant_period_capacities"),
+        CheckConstraint("capacity >= 0", name="ck_tenant_period_capacities_capacity"),
+    )
+
+
 class StudentAssignment(UUIDPrimaryKeyMixin, BaseAuditMixin, Base):
     """Ficha de un becario en un periodo, ligada a una cafetería.
 

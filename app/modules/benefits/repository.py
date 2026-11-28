@@ -2,9 +2,10 @@ from collections.abc import Sequence
 from uuid import UUID
 
 from sqlalchemy import func, select
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.benefits.models import BenefitPeriod, StudentAssignment
+from app.modules.benefits.models import BenefitPeriod, StudentAssignment, TenantPeriodCapacity
 
 
 class BenefitRepository:
@@ -23,8 +24,52 @@ class BenefitRepository:
             stmt = stmt.with_for_update()
         return await self.session.scalar(stmt)
 
-    async def find_period(self, period_id: UUID) -> BenefitPeriod | None:
-        return await self.session.get(BenefitPeriod, period_id)
+    async def find_period(
+        self, period_id: UUID, *, for_update: bool = False
+    ) -> BenefitPeriod | None:
+        if not for_update:
+            return await self.session.get(BenefitPeriod, period_id)
+        stmt = select(BenefitPeriod).where(BenefitPeriod.id == period_id).with_for_update()
+        return await self.session.scalar(stmt)
+
+    async def find_capacity(
+        self, tenant_id: UUID, period_id: UUID, *, for_update: bool = False
+    ) -> TenantPeriodCapacity | None:
+        stmt = select(TenantPeriodCapacity).where(
+            TenantPeriodCapacity.tenant_id == tenant_id,
+            TenantPeriodCapacity.benefit_period_id == period_id,
+        )
+        if for_update:
+            stmt = stmt.with_for_update()
+        return await self.session.scalar(stmt)
+
+    async def set_capacity(
+        self, tenant_id: UUID, period_id: UUID, capacity: int
+    ) -> TenantPeriodCapacity:
+        stmt = (
+            insert(TenantPeriodCapacity)
+            .values(
+                tenant_id=tenant_id,
+                benefit_period_id=period_id,
+                capacity=capacity,
+            )
+            .on_conflict_do_update(
+                constraint="uq_tenant_period_capacities",
+                set_={"capacity": capacity, "updated_at": func.now()},
+            )
+        )
+        await self.session.execute(stmt)
+        row = await self.find_capacity(tenant_id, period_id)
+        if row is None:  # pragma: no cover - el upsert garantiza la fila
+            raise RuntimeError("No se pudo guardar el cupo del periodo")
+        return row
+
+    async def delete_capacity(self, tenant_id: UUID, period_id: UUID) -> bool:
+        row = await self.find_capacity(tenant_id, period_id)
+        if row is None:
+            return False
+        await self.session.delete(row)
+        return True
 
     async def find_assignment(
         self, student_id: UUID, period_id: UUID, *, tenant_id: UUID | None = None

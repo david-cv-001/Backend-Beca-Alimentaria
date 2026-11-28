@@ -9,7 +9,10 @@ from app.core.errors import (
 )
 from app.modules.benefits.models import BenefitPeriod, StudentAssignment
 from app.modules.benefits.repository import BenefitRepository
-from app.modules.benefits.schemas import BenefitPeriodResponse, CapacityResponse
+from app.modules.benefits.schemas import (
+    BenefitPeriodResponse,
+    CapacityResponse,
+)
 from app.modules.students.repository import StudentRepository
 from app.modules.tenants.models import Tenant
 from app.modules.tenants.repository import TenantRepository
@@ -20,11 +23,13 @@ from app.shared.types import Role
 @dataclass(frozen=True)
 class CapacityData:
     tenant_id: UUID
+    period_id: UUID | None
     period_code: str | None
     capacity: int
     assigned_count: int
     available_slots: int
     waitlist_count: int
+    is_override: bool
 
 
 class BenefitService:
@@ -62,28 +67,72 @@ class BenefitService:
             )
         return result
 
-    async def get_capacity(self, tenant_id: UUID) -> CapacityData:
+    async def get_capacity(self, tenant_id: UUID, period_id: UUID | None = None) -> CapacityData:
         tenant = await self.tenant_repository.find_by_id(tenant_id)
         if tenant is None:
             raise NotFoundException("No existe la cafetería solicitada")
-        period = await self.repository.get_active_period()
+        period = await self._resolve_period(period_id)
         if period is None:
-            return CapacityData(tenant_id, None, tenant.capacity, 0, tenant.capacity, 0)
+            return CapacityData(
+                tenant_id=tenant_id,
+                period_id=None,
+                period_code=None,
+                capacity=tenant.capacity,
+                assigned_count=0,
+                available_slots=tenant.capacity,
+                waitlist_count=0,
+                is_override=False,
+            )
 
+        capacity, is_override = await self._effective_capacity(tenant, period)
         assigned = await self.repository.count_assigned(tenant_id, period.id)
         waitlist = await self.repository.count_waitlist(tenant_id, period.id)
         return CapacityData(
             tenant_id=tenant_id,
+            period_id=period.id,
             period_code=period.code,
-            capacity=tenant.capacity,
+            capacity=capacity,
             assigned_count=assigned,
-            available_slots=max(0, tenant.capacity - assigned),
+            available_slots=max(0, capacity - assigned),
             waitlist_count=waitlist,
+            is_override=is_override,
         )
 
-    async def capacity_response(self, tenant_id: UUID) -> CapacityResponse:
-        data = await self.get_capacity(tenant_id)
+    async def capacity_response(
+        self, tenant_id: UUID, period_id: UUID | None = None
+    ) -> CapacityResponse:
+        data = await self.get_capacity(tenant_id, period_id)
         return CapacityResponse(**data.__dict__)
+
+    async def set_period_capacity(
+        self, requester: User, tenant_id: UUID, period_id: UUID, capacity: int
+    ) -> CapacityData:
+        self._ensure_scope(requester, tenant_id)
+        period = await self.repository.find_period(period_id, for_update=True)
+        if period is None:
+            raise NotFoundException("No existe el periodo indicado")
+        tenant = await self.tenant_repository.find_by_id_for_update(tenant_id)
+        if tenant is None:
+            raise NotFoundException("No existe la cafetería solicitada")
+
+        await self.repository.set_capacity(tenant_id, period_id, capacity)
+        await self.repository.session.commit()
+        return await self.get_capacity(tenant_id, period_id)
+
+    async def clear_period_capacity(
+        self, requester: User, tenant_id: UUID, period_id: UUID
+    ) -> CapacityData:
+        self._ensure_scope(requester, tenant_id)
+        period = await self.repository.find_period(period_id, for_update=True)
+        if period is None:
+            raise NotFoundException("No existe el periodo indicado")
+        tenant = await self.tenant_repository.find_by_id_for_update(tenant_id)
+        if tenant is None:
+            raise NotFoundException("No existe la cafetería solicitada")
+
+        await self.repository.delete_capacity(tenant_id, period_id)
+        await self.repository.session.commit()
+        return await self.get_capacity(tenant_id, period_id)
 
     async def assign_student(
         self, requester: User, tenant_id: UUID, student_id: UUID
@@ -166,12 +215,29 @@ class BenefitService:
     async def find_assignment(self, student_id: UUID, period_id: UUID) -> StudentAssignment | None:
         return await self.repository.find_assignment(student_id, period_id)
 
+    async def _resolve_period(self, period_id: UUID | None) -> BenefitPeriod | None:
+        if period_id is None:
+            return await self.repository.get_active_period()
+        period = await self.repository.find_period(period_id)
+        if period is None:
+            raise NotFoundException("No existe el periodo indicado")
+        return period
+
+    async def _effective_capacity(
+        self, tenant: Tenant, period: BenefitPeriod, *, for_update: bool = False
+    ) -> tuple[int, bool]:
+        override = await self.repository.find_capacity(tenant.id, period.id, for_update=for_update)
+        if override is not None:
+            return override.capacity, True
+        return tenant.capacity, False
+
     async def _ensure_capacity(self, period: BenefitPeriod, tenant: Tenant) -> None:
         global_assigned = await self.repository.count_global_assigned(period.id)
         if global_assigned >= period.total_slots:
             raise ConflictException("No quedan fichas disponibles en el periodo")
+        capacity, _ = await self._effective_capacity(tenant, period, for_update=True)
         tenant_assigned = await self.repository.count_assigned(tenant.id, period.id)
-        if tenant_assigned >= tenant.capacity:
+        if tenant_assigned >= capacity:
             raise ConflictException("La cafetería no tiene cupo disponible")
 
     @staticmethod

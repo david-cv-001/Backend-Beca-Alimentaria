@@ -1,7 +1,7 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Query, status
 
 from app.core.pagination import Pagination
 from app.db.session import SessionDep
@@ -13,6 +13,7 @@ from app.modules.benefits.schemas import (
     BenefitPeriodResponse,
     CapacityResponse,
     PromoteRequest,
+    SetCapacityRequest,
 )
 from app.modules.benefits.service import BenefitService
 from app.modules.students.repository import StudentRepository
@@ -62,8 +63,42 @@ async def get_capacity(
     tenant_id: UUID,
     _: ReaderDep,
     service: BenefitServiceDep,
+    period_id: Annotated[UUID | None, Query(alias="periodId")] = None,
 ) -> ApiResponse[CapacityResponse]:
-    return ApiResponse(data=await service.capacity_response(tenant_id))
+    return ApiResponse(data=await service.capacity_response(tenant_id, period_id))
+
+
+@router.put(
+    "/tenants/{tenant_id}/periods/{period_id}/capacity",
+    response_model=ApiResponse[CapacityResponse],
+    name="CAPACITY_UPDATE",
+    summary="Fijar el cupo de una cafetería en un periodo",
+)
+async def set_period_capacity(
+    tenant_id: UUID,
+    period_id: UUID,
+    payload: SetCapacityRequest,
+    requester: ManagerDep,
+    service: BenefitServiceDep,
+) -> ApiResponse[CapacityResponse]:
+    data = await service.set_period_capacity(requester, tenant_id, period_id, payload.capacity)
+    return ApiResponse(data=CapacityResponse(**data.__dict__))
+
+
+@router.delete(
+    "/tenants/{tenant_id}/periods/{period_id}/capacity",
+    response_model=ApiResponse[CapacityResponse],
+    name="CAPACITY_DELETE",
+    summary="Volver al cupo por defecto de la cafetería",
+)
+async def clear_period_capacity(
+    tenant_id: UUID,
+    period_id: UUID,
+    requester: ManagerDep,
+    service: BenefitServiceDep,
+) -> ApiResponse[CapacityResponse]:
+    data = await service.clear_period_capacity(requester, tenant_id, period_id)
+    return ApiResponse(data=CapacityResponse(**data.__dict__))
 
 
 @router.post(

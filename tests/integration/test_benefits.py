@@ -1,3 +1,5 @@
+from datetime import date
+
 from httpx import AsyncClient
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -28,18 +30,20 @@ async def test_capacity_endpoint_reports_active_period_and_cupo(
 ) -> None:
     token = await _superadmin_token(client, session)
     tenant = await create_tenant(session, folio="CAF-001", name="Cafetería Uno", capacity=100)
-    await create_benefit_period(session, total_slots=500)
+    period = await create_benefit_period(session, total_slots=500)
 
     response = await client.get(f"/api/v1/tenants/{tenant.id}/capacity", headers=_auth(token))
 
     assert response.status_code == 200
     assert response.json()["data"] == {
         "tenantId": str(tenant.id),
+        "periodId": str(period.id),
         "periodCode": "2026-2027A",
         "capacity": 100,
         "assignedCount": 0,
         "availableSlots": 100,
         "waitlistCount": 0,
+        "isOverride": False,
     }
 
 
@@ -259,3 +263,117 @@ async def test_program_code_is_validated_and_exposed(
         },
     )
     assert invalid.status_code == 400
+
+
+async def test_period_capacity_override_can_change_and_be_cleared(
+    client: AsyncClient, session: AsyncSession
+) -> None:
+    token = await _superadmin_token(client, session)
+    tenant = await create_tenant(session, capacity=100)
+    period = await create_benefit_period(session)
+    url = f"/api/v1/tenants/{tenant.id}/periods/{period.id}/capacity"
+
+    first = await client.put(url, headers=_auth(token), json={"capacity": 120})
+    assert first.status_code == 200
+    assert first.json()["data"]["capacity"] == 120
+    assert first.json()["data"]["availableSlots"] == 120
+    assert first.json()["data"]["isOverride"] is True
+
+    second = await client.put(url, headers=_auth(token), json={"capacity": 80})
+    assert second.status_code == 200
+    assert second.json()["data"]["capacity"] == 80
+    assert second.json()["data"]["availableSlots"] == 80
+
+    cleared = await client.delete(url, headers=_auth(token))
+    assert cleared.status_code == 200
+    assert cleared.json()["data"]["capacity"] == 100
+    assert cleared.json()["data"]["isOverride"] is False
+
+    invalid = await client.put(url, headers=_auth(token), json={"capacity": -1})
+    assert invalid.status_code == 400
+
+
+async def test_assignment_uses_period_capacity_not_tenant_default(
+    client: AsyncClient, session: AsyncSession
+) -> None:
+    token = await _superadmin_token(client, session)
+    tenant = await create_tenant(session, capacity=5)
+    first = await create_student(session, tenant=tenant, student_number="1111111111")
+    second = await create_student(
+        session, tenant=tenant, student_number="2222222222", full_name="Becario Dos"
+    )
+    period = await create_benefit_period(session)
+
+    override = await client.put(
+        f"/api/v1/tenants/{tenant.id}/periods/{period.id}/capacity",
+        headers=_auth(token),
+        json={"capacity": 1},
+    )
+    assert override.status_code == 200
+
+    first_response = await client.post(
+        f"/api/v1/tenants/{tenant.id}/assignments",
+        headers=_auth(token),
+        json={"studentId": str(first.id)},
+    )
+    second_response = await client.post(
+        f"/api/v1/tenants/{tenant.id}/assignments",
+        headers=_auth(token),
+        json={"studentId": str(second.id)},
+    )
+
+    assert first_response.status_code == 201
+    assert second_response.status_code == 409
+    assert second_response.json()["message"] == "La cafetería no tiene cupo disponible"
+
+
+async def test_capacity_can_be_queried_for_a_specific_period(
+    client: AsyncClient, session: AsyncSession
+) -> None:
+    token = await _superadmin_token(client, session)
+    tenant = await create_tenant(session, capacity=100)
+    await create_benefit_period(session, code="2026-2027A")
+    next_period = await create_benefit_period(
+        session,
+        code="2026-2027B",
+        active=False,
+        start_date=date(2027, 2, 1),
+        end_date=date(2027, 6, 30),
+    )
+
+    response = await client.put(
+        f"/api/v1/tenants/{tenant.id}/periods/{next_period.id}/capacity",
+        headers=_auth(token),
+        json={"capacity": 80},
+    )
+    assert response.status_code == 200
+
+    active = await client.get(f"/api/v1/tenants/{tenant.id}/capacity", headers=_auth(token))
+    specific = await client.get(
+        f"/api/v1/tenants/{tenant.id}/capacity",
+        headers=_auth(token),
+        params={"periodId": str(next_period.id)},
+    )
+
+    assert active.json()["data"]["capacity"] == 100
+    assert active.json()["data"]["isOverride"] is False
+    assert specific.json()["data"]["capacity"] == 80
+    assert specific.json()["data"]["periodCode"] == "2026-2027B"
+    assert specific.json()["data"]["isOverride"] is True
+
+
+async def test_checker_cannot_change_period_capacity(
+    client: AsyncClient, session: AsyncSession
+) -> None:
+    tenant = await create_tenant(session, capacity=1)
+    period = await create_benefit_period(session)
+    await create_user(session, role=Role.CHECKER, username="checker", tenant=tenant)
+    token = await login(client, "checker")
+
+    response = await client.put(
+        f"/api/v1/tenants/{tenant.id}/periods/{period.id}/capacity",
+        headers=_auth(token),
+        json={"capacity": 120},
+    )
+
+    assert response.status_code == 403
