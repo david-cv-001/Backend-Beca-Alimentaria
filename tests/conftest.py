@@ -43,6 +43,7 @@ async def session() -> AsyncIterator[AsyncSession]:
     test_url = make_url(settings.database_url).set(database=TEST_DATABASE)
     engine = create_async_engine(test_url, poolclass=NullPool)
     async with engine.begin() as conn:
+        await conn.execute(text("CREATE EXTENSION IF NOT EXISTS vector"))
         await conn.run_sync(Base.metadata.create_all)
 
     connection = await engine.connect()

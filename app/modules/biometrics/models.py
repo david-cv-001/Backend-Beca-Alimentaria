@@ -6,13 +6,13 @@ from sqlalchemy import DateTime, Float, ForeignKey, Index, String, func, text
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
-from app.db.base import UUIDPrimaryKeyMixin
+from app.db.base import Base, UUIDPrimaryKeyMixin
 from app.modules.biometrics.constants import EMBEDDING_DIM, MODEL_VERSION
 
 ATTEMPT_RESULTS = ("MATCH", "NO_MATCH", "NO_FACE", "LIVENESS_FAILED", "ERROR")
 
 
-class FaceEmbedding(UUIDPrimaryKeyMixin):
+class FaceEmbedding(UUIDPrimaryKeyMixin, Base):
     """Embedding de una foto de enrolamiento.
 
     Nunca se guarda la imagen original, solo el vector y su metadata.
@@ -45,7 +45,7 @@ class FaceEmbedding(UUIDPrimaryKeyMixin):
     __table_args__ = (Index("ix_face_embeddings_tenant_student", "tenant_id", "student_id"),)
 
 
-class VerificationAttempt(UUIDPrimaryKeyMixin):
+class VerificationAttempt(UUIDPrimaryKeyMixin, Base):
     """Auditoría de un intento de verificación, sin imágenes ni vectores."""
 
     __tablename__ = "verification_attempts"

@@ -1,4 +1,4 @@
-.PHONY: help doctor env up-infra down up rebuild-app migrate seed test lint typecheck coverage smoke clean
+.PHONY: help doctor env up-infra down up rebuild-app migrate seed test lint typecheck coverage clean
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | sort | awk 'BEGIN {FS = ":.*?## "}; {printf "\033[36m%-20s\033[0m %s\n", $$1, $$2}'
@@ -52,9 +52,6 @@ test: ## Run tests
 
 coverage: ## Run tests with coverage
 	uv run coverage run -m pytest && uv run coverage report
-
-smoke: ## Basic smoke test (requires running app)
-	@echo "TODO: implement smoke test against running API"
 
 clean: ## Clean caches
 	rm -rf .pytest_cache .mypy_cache .ruff_cache htmlcov .coverage
