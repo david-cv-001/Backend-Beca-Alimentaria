@@ -1,6 +1,6 @@
 from uuid import UUID
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.biometrics.models import FaceEmbedding, VerificationAttempt
@@ -21,6 +21,17 @@ class BiometricsRepository:
             FaceEmbedding.tenant_id == tenant_id,
         )
         return list(await self.session.scalars(stmt))
+
+    async def count_embeddings(self, student_id: UUID, *, tenant_id: UUID) -> int:
+        stmt = (
+            select(func.count())
+            .select_from(FaceEmbedding)
+            .where(
+                FaceEmbedding.student_id == student_id,
+                FaceEmbedding.tenant_id == tenant_id,
+            )
+        )
+        return await self.session.scalar(stmt) or 0
 
     async def find_all_embeddings(
         self, *, tenant_id: UUID, exclude_student_id: UUID | None = None

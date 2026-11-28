@@ -9,6 +9,7 @@ from app.core.errors import register_exception_handlers
 from app.core.logging import setup_logging
 from app.modules.auth.router import router as auth_router
 from app.modules.benefits.router import router as benefits_router
+from app.modules.biometrics.router import router as biometrics_router
 from app.modules.students.router import router as students_router
 from app.modules.tenants.router import router as tenants_router
 from app.modules.users.router import router as users_router
@@ -47,6 +48,7 @@ register_exception_handlers(app)
 app.include_router(auth_router, prefix=settings.api_v1_prefix)
 app.include_router(tenants_router, prefix=settings.api_v1_prefix)
 app.include_router(benefits_router, prefix=settings.api_v1_prefix)
+app.include_router(biometrics_router, prefix=settings.api_v1_prefix)
 app.include_router(users_router, prefix=settings.api_v1_prefix)
 app.include_router(students_router, prefix=settings.api_v1_prefix)
 

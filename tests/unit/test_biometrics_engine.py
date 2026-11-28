@@ -24,6 +24,56 @@ class FakeDetector:
         return 1, self.faces
 
 
+class FakeRecognizer:
+    def __init__(self, feature: list[float]) -> None:
+        self.feature_value = feature
+        self.align_calls = 0
+        self.feature_calls = 0
+
+    def alignCrop(self, frame: np.ndarray, face: np.ndarray) -> np.ndarray:
+        self.align_calls += 1
+        return np.zeros((112, 112, 3), dtype=np.uint8)
+
+    def feature(self, aligned: np.ndarray) -> np.ndarray:
+        self.feature_calls += 1
+        return np.asarray(self.feature_value, dtype=np.float32)
+
+
+class FakeLivenessSession:
+    def __init__(self, logits: list[float]) -> None:
+        self.logits = logits
+
+    def run(self, names: object, feeds: object) -> list[np.ndarray]:
+        return [np.asarray(self.logits, dtype=np.float32)]
+
+
+def test_analyze_detects_once_and_returns_embedding_and_liveness() -> None:
+    engine = FacialEngine("unused")
+    engine._loaded = True
+    engine._detector = FakeDetector(np.array([[1, 1, 10, 10]], dtype=np.float32))
+    recognizer = FakeRecognizer([3.0, 4.0])
+    engine._recognizer = recognizer
+    engine._liveness_session = FakeLivenessSession([2.0, 0.5])
+    engine._liveness_input_name = "input"
+    frame = np.zeros((40, 30, 3), dtype=np.uint8)
+
+    analysis = engine.analyze(frame)
+
+    assert analysis.embedding == pytest.approx([0.6, 0.8])
+    assert analysis.liveness_score == pytest.approx(1.5)
+    assert recognizer.align_calls == 1
+    assert recognizer.feature_calls == 1
+
+
+def test_analyze_propagates_missing_face() -> None:
+    engine = FacialEngine("unused")
+    engine._loaded = True
+    engine._detector = FakeDetector(None)
+
+    with pytest.raises(FaceNotDetectedException):
+        engine.analyze(np.zeros((40, 30, 3), dtype=np.uint8))
+
+
 def test_similarity_is_cosine_for_unit_vectors() -> None:
     assert FacialEngine.similarity([1.0, 0.0], [1.0, 0.0]) == pytest.approx(1.0)
     assert FacialEngine.similarity([1.0, 0.0], [0.0, 1.0]) == pytest.approx(0.0)

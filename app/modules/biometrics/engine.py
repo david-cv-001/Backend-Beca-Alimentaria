@@ -4,6 +4,7 @@ import asyncio
 import logging
 import threading
 from collections.abc import Sequence
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, cast
 
@@ -27,6 +28,15 @@ from app.modules.biometrics.constants import (
 from app.modules.biometrics.errors import FaceNotDetectedException, FacialEngineException
 
 logger = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True)
+class FaceAnalysis:
+    """Resultado de analizar un frame: embedding SFace y score de MiniFASNet."""
+
+    embedding: list[float]
+    liveness_score: float
+
 
 _engine: FacialEngine | None = None
 
@@ -182,6 +192,18 @@ class FacialEngine:
         if logits.shape != (2,):
             raise FacialEngineException("Unexpected MiniFASNet logits")
         return float(logits[0]) - float(logits[1])
+
+    def analyze(self, frame: np.ndarray) -> FaceAnalysis:
+        """Detect once and return embedding + liveness for the same face."""
+        face = self.detect_single_face(frame)
+        with self._lock:
+            aligned = self._recognizer.alignCrop(frame, face)
+            feature = np.asarray(self._recognizer.feature(aligned)).flatten()
+        norm = float(np.linalg.norm(feature))
+        if not np.isfinite(norm) or norm == 0.0:
+            raise FacialEngineException("Empty face embedding")
+        embedding = cast(list[float], (feature / norm).tolist())
+        return FaceAnalysis(embedding=embedding, liveness_score=self.liveness_score(frame, face))
 
     @staticmethod
     def similarity(reference: Sequence[float], candidate: Sequence[float]) -> float:
