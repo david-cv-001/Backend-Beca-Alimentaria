@@ -20,14 +20,14 @@ COPY --from=ghcr.io/astral-sh/uv:latest /uv /usr/local/bin/uv
 # 1) Instala dependencias primero (capa cacheable). Se usa --no-install-project
 #    porque el código todavía no está copiado; así no intenta construir `app`.
 COPY pyproject.toml uv.lock* README.md ./
-RUN uv sync --frozen --no-dev --no-install-project 2>/dev/null \
-    || uv sync --no-dev --no-install-project
+RUN uv sync --frozen --no-dev --no-install-project --extra biometrics 2>/dev/null \
+    || uv sync --no-dev --no-install-project --extra biometrics
 
 # 2) Copia el código y termina de instalar (ahora sí incluye el paquete `app`).
 COPY . .
 # Modelos verificados dentro de la imagen: no hay descargas en tiempo de ejecución.
 RUN bash scripts/download_models.sh "$MODELS_DIR"
-RUN uv sync --frozen --no-dev 2>/dev/null || uv sync --no-dev
+RUN uv sync --frozen --no-dev --extra biometrics 2>/dev/null || uv sync --no-dev --extra biometrics
 
 EXPOSE 8080
 

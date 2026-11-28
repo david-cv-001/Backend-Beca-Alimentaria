@@ -17,7 +17,9 @@ services:
       retries: 5
 
   api:
-    build: .
+    build:
+      context: .
+      network: host
     container_name: beca-alimentaria-api
     depends_on:
       postgres:
@@ -34,6 +36,7 @@ services:
       FIRST_SUPERADMIN_EMAIL: superadmin@beca.com
       FIRST_SUPERADMIN_PASSWORD: admin123
       MODELS_DIR: /app/models
+      UV_NO_SYNC: "1"
       FACE_MATCH_THRESHOLD: ${FACE_MATCH_THRESHOLD:-0.363}
       FACE_DUPLICATE_THRESHOLD: ${FACE_DUPLICATE_THRESHOLD:-0.363}
       LIVENESS_LOGIT_THRESHOLD: ${LIVENESS_LOGIT_THRESHOLD:-0.0}
