@@ -68,6 +68,31 @@ async def test_search_matches_student_number_name_and_credential(
     assert "AB12CD" not in by_rfid.text
 
 
+async def test_search_finds_credential_with_any_number_of_leading_zeros(
+    client: AsyncClient, session: AsyncSession
+) -> None:
+    token = await _superadmin_token(client, session)
+    tenant = await create_tenant(session)
+    student = await create_student(
+        session, tenant=tenant, student_number="3333333333", full_name="Credencial Ceros"
+    )
+    await create_benefit_period(session)
+
+    credential = await client.put(
+        f"/api/v1/students/{student.id}/credential",
+        headers=_auth(token),
+        json={"rfid": "0003781802"},
+    )
+    assert credential.status_code == 200
+    assert credential.json()["data"]["rfidMasked"] == "***1802"
+
+    for term in ("0003781802", "3781802", "00003781802"):
+        response = await client.get(
+            "/api/v1/students", headers=_auth(token), params={"search": term}
+        )
+        assert [item["id"] for item in response.json()["data"]] == [str(student.id)]
+
+
 async def test_search_escapes_sql_wildcards(client: AsyncClient, session: AsyncSession) -> None:
     token = await _superadmin_token(client, session)
     tenant = await create_tenant(session)
