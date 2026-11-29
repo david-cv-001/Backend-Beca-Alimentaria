@@ -111,6 +111,48 @@ async def test_search_escapes_sql_wildcards(client: AsyncClient, session: AsyncS
         assert [item["id"] for item in response.json()["data"]] == [str(literal.id)]
 
 
+async def test_assigned_filter_with_search_is_scoped_by_role(
+    client: AsyncClient, session: AsyncSession
+) -> None:
+    token = await _superadmin_token(client, session)
+    tenant_a = await create_tenant(session, folio="CAF-001", name="Cafetería A", capacity=5)
+    tenant_b = await create_tenant(session, folio="CAF-002", name="Cafetería B", capacity=5)
+    ana_a = await create_student(
+        session, tenant=tenant_a, student_number="1111111111", full_name="Ana García"
+    )
+    ana_b = await create_student(
+        session, tenant=tenant_b, student_number="2222222222", full_name="Ana López"
+    )
+    await create_student(
+        session, tenant=tenant_a, student_number="3333333333", full_name="Luis Pérez"
+    )
+    await create_benefit_period(session, total_slots=10)
+
+    for student in (ana_a, ana_b):
+        assigned = await client.post(
+            f"/api/v1/tenants/{student.tenant_id}/assignments",
+            headers=_auth(token),
+            json={"studentId": str(student.id)},
+        )
+        assert assigned.status_code == 201
+
+    params = {"assignmentStatus": "ASSIGNED", "search": "ana"}
+    superadmin = await client.get("/api/v1/students", headers=_auth(token), params=params)
+    assert [item["id"] for item in superadmin.json()["data"]] == [str(ana_a.id), str(ana_b.id)]
+    assert superadmin.json()["pagination"]["totalElements"] == 2
+
+    await create_user(session, role=Role.ADMIN, username="admin", tenant=tenant_a)
+    admin_token = await login(client, "admin")
+    admin = await client.get("/api/v1/students", headers=_auth(admin_token), params=params)
+    assert [item["id"] for item in admin.json()["data"]] == [str(ana_a.id)]
+    assert admin.json()["pagination"]["totalElements"] == 1
+
+    await create_user(session, role=Role.CHECKER, username="checker", tenant=tenant_b)
+    checker_token = await login(client, "checker")
+    checker = await client.get("/api/v1/students", headers=_auth(checker_token), params=params)
+    assert [item["id"] for item in checker.json()["data"]] == [str(ana_b.id)]
+
+
 async def test_unassigned_filter_returns_only_students_without_ficha(
     client: AsyncClient, session: AsyncSession
 ) -> None:
