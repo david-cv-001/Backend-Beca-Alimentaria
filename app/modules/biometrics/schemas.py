@@ -1,6 +1,9 @@
+from typing import Literal
 from uuid import UUID
 
 from app.shared.schemas import CamelModel
+
+EnrollmentMode = Literal["replace", "append"]
 
 
 class EnrollmentResponse(CamelModel):
@@ -13,6 +16,7 @@ class BiometricStatusResponse(CamelModel):
     student_id: UUID
     enrolled: bool
     count: int
+    max_embeddings: int
     model_version: str | None
 
 

@@ -29,6 +29,7 @@ class Settings(BaseSettings):
     face_match_threshold: float = Field(default=0.363, ge=0.0, le=1.0)
     liveness_logit_threshold: float = 0.0
     liveness_frames: int = Field(default=5, gt=0)
+    face_max_embeddings: int = Field(default=15, gt=0)
     face_image_max_bytes: int = Field(default=5 * 1024 * 1024, gt=0)
 
     first_superadmin_username: str = "superadmin"

@@ -22,7 +22,9 @@ class BiometricsRepository:
         )
         return list(await self.session.scalars(stmt))
 
-    async def count_embeddings(self, student_id: UUID, *, tenant_id: UUID) -> int:
+    async def count_embeddings(
+        self, student_id: UUID, *, tenant_id: UUID, model_version: str | None = None
+    ) -> int:
         stmt = (
             select(func.count())
             .select_from(FaceEmbedding)
@@ -31,6 +33,8 @@ class BiometricsRepository:
                 FaceEmbedding.tenant_id == tenant_id,
             )
         )
+        if model_version is not None:
+            stmt = stmt.where(FaceEmbedding.model_version == model_version)
         return await self.session.scalar(stmt) or 0
 
     async def find_all_embeddings(

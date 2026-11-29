@@ -131,6 +131,7 @@ async def test_status_reports_enrollment_for_current_model(
         "studentId": str(student.id),
         "enrolled": False,
         "count": 0,
+        "maxEmbeddings": 15,
         "modelVersion": None,
     }
 
@@ -142,6 +143,7 @@ async def test_status_reports_enrollment_for_current_model(
         "studentId": str(student.id),
         "enrolled": True,
         "count": 5,
+        "maxEmbeddings": 15,
         "modelVersion": MODEL_VERSION,
     }
 
@@ -337,3 +339,57 @@ async def test_engine_failure_responds_503_and_audits_error(
     )
     assert attempt is not None
     assert attempt.result == "ERROR"
+
+
+async def test_enroll_append_adds_samples_without_replacing(
+    client: AsyncClient, session: AsyncSession, fake_engine: FakeEngine
+) -> None:
+    token = await _superadmin_token(client, session)
+    tenant = await create_tenant(session)
+    student = await create_student(session, tenant=tenant)
+    url = f"/api/v1/biometrics/students/{student.id}/enrollments"
+
+    first = await client.post(url, headers=_auth(token), files=_frames())
+    assert first.status_code == 201
+    assert first.json()["data"]["count"] == 5
+
+    fake_engine.embedding = _unit_embedding(1)
+    appended = await client.post(
+        url, headers=_auth(token), files=_frames(), data={"mode": "append"}
+    )
+    assert appended.status_code == 201
+    assert appended.json()["data"]["count"] == 10
+    assert await _stored_count(session, student.id) == 10
+
+    verify_url = f"/api/v1/biometrics/students/{student.id}/verifications"
+    fake_engine.embedding = _unit_embedding(0)
+    match_old = await client.post(verify_url, headers=_auth(token), files=_frames())
+    assert match_old.json()["data"]["result"] == "MATCH"
+
+    fake_engine.embedding = _unit_embedding(1)
+    match_new = await client.post(verify_url, headers=_auth(token), files=_frames())
+    assert match_new.json()["data"]["result"] == "MATCH"
+
+
+async def test_enroll_append_rejects_when_exceeding_max(
+    client: AsyncClient,
+    session: AsyncSession,
+    fake_engine: FakeEngine,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.core.config import settings
+
+    monkeypatch.setattr(settings, "face_max_embeddings", 5)
+    token = await _superadmin_token(client, session)
+    tenant = await create_tenant(session)
+    student = await create_student(session, tenant=tenant)
+    url = f"/api/v1/biometrics/students/{student.id}/enrollments"
+
+    assert (await client.post(url, headers=_auth(token), files=_frames())).status_code == 201
+
+    response = await client.post(
+        url, headers=_auth(token), files=_frames(), data={"mode": "append"}
+    )
+    assert response.status_code == 400
+    assert "máximo" in response.json()["message"]
+    assert await _stored_count(session, student.id) == 5

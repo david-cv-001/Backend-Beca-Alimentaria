@@ -1,7 +1,7 @@
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, File, UploadFile, status
+from fastapi import APIRouter, Depends, File, Form, UploadFile, status
 
 from app.db.session import SessionDep
 from app.modules.auth.dependencies import require_roles
@@ -63,8 +63,9 @@ async def enroll(
     frames: FramesDep,
     requester: ManagerDep,
     service: BiometricServiceDep,
+    mode: Annotated[Literal["replace", "append"], Form()] = "replace",
 ) -> ApiResponse[EnrollmentResponse]:
-    return ApiResponse(data=await service.enroll(requester, student_id, frames))
+    return ApiResponse(data=await service.enroll(requester, student_id, frames, mode=mode))
 
 
 @router.post(

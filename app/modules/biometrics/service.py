@@ -43,7 +43,11 @@ class BiometricService:
         self.engine = engine
 
     async def enroll(
-        self, requester: User, student_id: UUID, frames: list[UploadFile]
+        self,
+        requester: User,
+        student_id: UUID,
+        frames: list[UploadFile],
+        mode: str = "replace",
     ) -> EnrollmentResponse:
         student = await self._resolve_student(requester, student_id)
         analyses = await self._analyses(frames)
@@ -51,8 +55,21 @@ class BiometricService:
         if liveness_score < settings.liveness_logit_threshold:
             raise BadRequestException("No se detectó un rostro real en los frames")
 
-        # Reenrolar reemplaza las muestras anteriores del becario.
-        await self.repository.delete_embeddings(student.id, tenant_id=student.tenant_id)
+        current_count = 0
+        if mode == "append":
+            current_count = await self.repository.count_embeddings(
+                student.id, tenant_id=student.tenant_id, model_version=MODEL_VERSION
+            )
+            max_embeddings = settings.face_max_embeddings
+            if current_count + len(analyses) > max_embeddings:
+                raise BadRequestException(
+                    f"El becario ya tiene {current_count} muestras; "
+                    f"agregar {len(analyses)} excede el máximo de {max_embeddings}"
+                )
+        else:
+            # Reenrolar reemplaza las muestras anteriores del becario.
+            await self.repository.delete_embeddings(student.id, tenant_id=student.tenant_id)
+
         embeddings = [
             FaceEmbedding(
                 student_id=student.id,
@@ -66,9 +83,10 @@ class BiometricService:
         ]
         await self.repository.add_embeddings(embeddings)
         await self.repository.session.commit()
+        total = current_count + len(embeddings) if mode == "append" else len(embeddings)
         return EnrollmentResponse(
             student_id=student.id,
-            count=len(embeddings),
+            count=total,
             model_version=MODEL_VERSION,
         )
 
@@ -122,6 +140,7 @@ class BiometricService:
             student_id=student.id,
             enrolled=bool(current),
             count=len(current),
+            max_embeddings=settings.face_max_embeddings,
             model_version=model_version,
         )
 
