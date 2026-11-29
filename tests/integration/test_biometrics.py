@@ -118,6 +118,34 @@ async def test_enroll_stores_five_embeddings_and_replaces_previous(
     assert await _stored_count(session, student.id) == 5
 
 
+async def test_status_reports_enrollment_for_current_model(
+    client: AsyncClient, session: AsyncSession, fake_engine: FakeEngine
+) -> None:
+    token = await _superadmin_token(client, session)
+    tenant = await create_tenant(session)
+    student = await create_student(session, tenant=tenant)
+    base = f"/api/v1/biometrics/students/{student.id}"
+
+    before = await client.get(f"{base}/status", headers=_auth(token))
+    assert before.json()["data"] == {
+        "studentId": str(student.id),
+        "enrolled": False,
+        "count": 0,
+        "modelVersion": None,
+    }
+
+    enrolled = await client.post(f"{base}/enrollments", headers=_auth(token), files=_frames())
+    assert enrolled.status_code == 201
+
+    after = await client.get(f"{base}/status", headers=_auth(token))
+    assert after.json()["data"] == {
+        "studentId": str(student.id),
+        "enrolled": True,
+        "count": 5,
+        "modelVersion": MODEL_VERSION,
+    }
+
+
 async def test_verify_match_returns_result_and_audits_attempt(
     client: AsyncClient, session: AsyncSession, fake_engine: FakeEngine
 ) -> None:

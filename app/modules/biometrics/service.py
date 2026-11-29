@@ -18,6 +18,7 @@ from app.modules.biometrics.images import decode_upload
 from app.modules.biometrics.models import FaceEmbedding, VerificationAttempt
 from app.modules.biometrics.repository import BiometricsRepository
 from app.modules.biometrics.schemas import (
+    BiometricStatusResponse,
     EmbeddingDeleteResponse,
     EnrollmentResponse,
     VerificationResponse,
@@ -109,6 +110,20 @@ class BiometricService:
         await self.repository.delete_embeddings(student.id, tenant_id=student.tenant_id)
         await self.repository.session.commit()
         return EmbeddingDeleteResponse(deleted_count=deleted)
+
+    async def status(self, requester: User, student_id: UUID) -> BiometricStatusResponse:
+        student = await self._resolve_student(requester, student_id)
+        embeddings = await self.repository.find_embeddings(student.id, tenant_id=student.tenant_id)
+        current = [item for item in embeddings if item.model_version == MODEL_VERSION]
+        model_version = (
+            MODEL_VERSION if current else (embeddings[0].model_version if embeddings else None)
+        )
+        return BiometricStatusResponse(
+            student_id=student.id,
+            enrolled=bool(current),
+            count=len(current),
+            model_version=model_version,
+        )
 
     async def _analyses(self, frames: list[UploadFile]) -> list[FaceAnalysis]:
         self._ensure_frame_count(frames)

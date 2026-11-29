@@ -8,6 +8,7 @@ from app.modules.auth.dependencies import require_roles
 from app.modules.biometrics.engine import get_engine
 from app.modules.biometrics.repository import BiometricsRepository
 from app.modules.biometrics.schemas import (
+    BiometricStatusResponse,
     EmbeddingDeleteResponse,
     EnrollmentResponse,
     VerificationResponse,
@@ -34,6 +35,20 @@ def get_biometric_service(session: SessionDep) -> BiometricService:
 
 BiometricServiceDep = Annotated[BiometricService, Depends(get_biometric_service)]
 FramesDep = Annotated[list[UploadFile], File(...)]
+
+
+@router.get(
+    "/students/{student_id}/status",
+    response_model=ApiResponse[BiometricStatusResponse],
+    name="BIOMETRIC_STATUS",
+    summary="Consultar si un becario tiene rostro enrolado",
+)
+async def biometric_status(
+    student_id: UUID,
+    requester: ReaderDep,
+    service: BiometricServiceDep,
+) -> ApiResponse[BiometricStatusResponse]:
+    return ApiResponse(data=await service.status(requester, student_id))
 
 
 @router.post(

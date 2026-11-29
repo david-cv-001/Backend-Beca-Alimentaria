@@ -1,7 +1,7 @@
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import Select, func, select
+from sqlalchemy import ColumnElement, Select, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import contains_eager
 
@@ -29,26 +29,61 @@ class StudentRepository:
     def __init__(self, session: AsyncSession) -> None:
         self.session = session
 
+    @staticmethod
+    def _like_pattern(value: str) -> str:
+        escaped = value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        return f"%{escaped.lower()}%"
+
+    @classmethod
+    def _apply_search(cls, stmt: Select[Any], search: str | None, rfid: str | None) -> Select[Any]:
+        if not search:
+            return stmt
+        conditions: list[ColumnElement[bool]] = [
+            func.lower(Student.student_number).like(cls._like_pattern(search), escape="\\"),
+            func.lower(Student.full_name).like(cls._like_pattern(search), escape="\\"),
+        ]
+        if rfid:
+            conditions.append(Student.rfid == rfid)
+        return stmt.where(or_(*conditions))
+
+    @staticmethod
+    def _apply_scope(
+        stmt: Select[Any],
+        tenant_id: UUID | None,
+        assignment_status: str | None,
+        period_id: UUID | None,
+    ) -> Select[Any]:
+        if tenant_id is not None:
+            stmt = stmt.where(Student.tenant_id == tenant_id)
+        if assignment_status is None:
+            return stmt
+        if period_id is None:
+            raise BadRequestException("No hay un periodo de beca activo")
+        if assignment_status == "UNASSIGNED":
+            return stmt.outerjoin(
+                StudentAssignment,
+                (StudentAssignment.student_id == Student.id)
+                & (StudentAssignment.benefit_period_id == period_id),
+            ).where(StudentAssignment.id.is_(None))
+        return stmt.join(
+            StudentAssignment,
+            (StudentAssignment.student_id == Student.id)
+            & (StudentAssignment.benefit_period_id == period_id)
+            & (StudentAssignment.status == assignment_status),
+        )
+
     def _base(
         self,
         tenant_id: UUID | None,
         *,
         assignment_status: str | None = None,
         period_id: UUID | None = None,
+        search: str | None = None,
+        rfid: str | None = None,
     ) -> Select[Any]:
         stmt = select(Student).join(Student.tenant).options(contains_eager(Student.tenant))
-        if tenant_id is not None:
-            stmt = stmt.where(Student.tenant_id == tenant_id)
-        if assignment_status is not None:
-            if period_id is None:
-                raise BadRequestException("No hay un periodo de beca activo")
-            stmt = stmt.join(
-                StudentAssignment,
-                (StudentAssignment.student_id == Student.id)
-                & (StudentAssignment.benefit_period_id == period_id)
-                & (StudentAssignment.status == assignment_status),
-            )
-        return stmt
+        stmt = self._apply_scope(stmt, tenant_id, assignment_status, period_id)
+        return self._apply_search(stmt, search, rfid)
 
     def _ordered(self, stmt: Select[Any], sort_field: str, sort_direction: str) -> Select[Any]:
         column = self.SORTABLE.get(sort_field)
@@ -66,8 +101,16 @@ class StudentRepository:
         sort_direction: str,
         assignment_status: str | None = None,
         period_id: UUID | None = None,
+        search: str | None = None,
+        rfid: str | None = None,
     ) -> list[Student]:
-        base = self._base(tenant_id, assignment_status=assignment_status, period_id=period_id)
+        base = self._base(
+            tenant_id,
+            assignment_status=assignment_status,
+            period_id=period_id,
+            search=search,
+            rfid=rfid,
+        )
         stmt = self._ordered(base, sort_field, sort_direction)
         result = await self.session.scalars(stmt.offset(offset).limit(limit))
         return list(result)
@@ -78,19 +121,12 @@ class StudentRepository:
         tenant_id: UUID | None,
         assignment_status: str | None = None,
         period_id: UUID | None = None,
+        search: str | None = None,
+        rfid: str | None = None,
     ) -> int:
         stmt = select(func.count()).select_from(Student)
-        if tenant_id is not None:
-            stmt = stmt.where(Student.tenant_id == tenant_id)
-        if assignment_status is not None:
-            if period_id is None:
-                raise BadRequestException("No hay un periodo de beca activo")
-            stmt = stmt.join(
-                StudentAssignment,
-                (StudentAssignment.student_id == Student.id)
-                & (StudentAssignment.benefit_period_id == period_id)
-                & (StudentAssignment.status == assignment_status),
-            )
+        stmt = self._apply_scope(stmt, tenant_id, assignment_status, period_id)
+        stmt = self._apply_search(stmt, search, rfid)
         return await self.session.scalar(stmt) or 0
 
     async def find_by_id(

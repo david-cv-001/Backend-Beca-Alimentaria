@@ -57,8 +57,11 @@ async def list_students(
     params: StudentPageParamsDep,
     service: StudentServiceDep,
     assignment_status: Annotated[str | None, Query(alias="assignmentStatus")] = None,
+    search: Annotated[str | None, Query(alias="search", max_length=120)] = None,
 ) -> PaginatedResponse[StudentResponse]:
-    page = await service.list_students(requester, params, assignment_status=assignment_status)
+    page = await service.list_students(
+        requester, params, assignment_status=assignment_status, search=search
+    )
     return PaginatedResponse(
         data=await service.build_responses(page.items),
         pagination=Pagination.build(params, page.total),

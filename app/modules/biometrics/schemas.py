@@ -9,6 +9,13 @@ class EnrollmentResponse(CamelModel):
     model_version: str
 
 
+class BiometricStatusResponse(CamelModel):
+    student_id: UUID
+    enrolled: bool
+    count: int
+    model_version: str | None
+
+
 class VerificationResponse(CamelModel):
     result: str
     similarity: float | None

@@ -8,7 +8,10 @@ from app.core.errors import (
     NotFoundException,
 )
 from app.core.pagination import Page, PageParams
-from app.modules.benefits.constants import ASSIGNMENT_STATUSES, DEFAULT_ABSENCE_LIMIT
+from app.modules.benefits.constants import (
+    DEFAULT_ABSENCE_LIMIT,
+    STUDENT_FILTER_STATUSES,
+)
 from app.modules.benefits.models import BenefitPeriod, StudentAssignment
 from app.modules.benefits.repository import BenefitRepository
 from app.modules.students.constants import mask_rfid, normalize_rfid
@@ -44,14 +47,28 @@ class StudentService:
         self.benefit_repository = benefit_repository
 
     async def list_students(
-        self, requester: User, params: PageParams, *, assignment_status: str | None = None
+        self,
+        requester: User,
+        params: PageParams,
+        *,
+        assignment_status: str | None = None,
+        search: str | None = None,
     ) -> Page[Student]:
         tenant_id = self._scope(requester)
-        if assignment_status is not None and assignment_status not in ASSIGNMENT_STATUSES:
+        if assignment_status is not None and assignment_status not in STUDENT_FILTER_STATUSES:
             raise BadRequestException(f"Estado de ficha no permitido: {assignment_status}")
         period = await self._active_period()
         if assignment_status is not None and period is None:
             raise BadRequestException("No hay un periodo de beca activo")
+
+        search_value = search.strip() if search else None
+        rfid_value: str | None = None
+        if search_value:
+            try:
+                rfid_value = normalize_rfid(search_value)
+            except ValueError:
+                # Texto libre: puede ser matrícula o nombre, no una credencial válida.
+                rfid_value = None
 
         students = await self.repository.find_all(
             tenant_id=tenant_id,
@@ -61,11 +78,15 @@ class StudentService:
             sort_direction=params.sort_direction,
             assignment_status=assignment_status,
             period_id=period.id if period is not None else None,
+            search=search_value,
+            rfid=rfid_value,
         )
         total = await self.repository.count(
             tenant_id=tenant_id,
             assignment_status=assignment_status,
             period_id=period.id if period is not None else None,
+            search=search_value,
+            rfid=rfid_value,
         )
         return Page(items=students, total=total)
 
