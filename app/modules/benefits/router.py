@@ -10,10 +10,15 @@ from app.modules.benefits.repository import BenefitRepository
 from app.modules.benefits.schemas import (
     AssignmentResponse,
     AssignStudentRequest,
+    BatchAssignmentResult,
+    BatchAssignRequest,
+    BatchStudentsRequest,
+    BatchWaitlistResult,
     BenefitPeriodResponse,
     CapacityResponse,
     PromoteRequest,
     SetCapacityRequest,
+    UpdatePeriodSlotsRequest,
 )
 from app.modules.benefits.service import BenefitService
 from app.modules.students.repository import StudentRepository
@@ -26,6 +31,7 @@ router = APIRouter(tags=["benefits"])
 
 ReaderDep = Annotated[User, Depends(require_roles(Role.SUPERADMIN, Role.ADMIN, Role.CHECKER))]
 ManagerDep = Annotated[User, Depends(require_roles(Role.SUPERADMIN, Role.ADMIN))]
+SuperadminDep = Annotated[User, Depends(require_roles(Role.SUPERADMIN))]
 
 
 def get_benefit_service(session: SessionDep) -> BenefitService:
@@ -101,6 +107,22 @@ async def clear_period_capacity(
     return ApiResponse(data=CapacityResponse(**data.__dict__))
 
 
+@router.patch(
+    "/benefit-periods/{period_id}/slots",
+    response_model=ApiResponse[BenefitPeriodResponse],
+    name="BENEFIT_PERIOD_SLOTS_UPDATE",
+    summary="Fijar el cupo global del periodo",
+)
+async def update_period_slots(
+    period_id: UUID,
+    payload: UpdatePeriodSlotsRequest,
+    _: SuperadminDep,
+    service: BenefitServiceDep,
+) -> ApiResponse[BenefitPeriodResponse]:
+    period = await service.update_period_slots(_, period_id, payload.total_slots)
+    return ApiResponse(data=period)
+
+
 @router.post(
     "/tenants/{tenant_id}/assignments",
     response_model=ApiResponse[AssignmentResponse],
@@ -116,6 +138,60 @@ async def assign_student(
 ) -> ApiResponse[AssignmentResponse]:
     assignment = await service.assign_student(requester, tenant_id, payload.student_id)
     return ApiResponse(data=AssignmentResponse.from_assignment(assignment))
+
+
+@router.post(
+    "/tenants/{tenant_id}/assignments:batch",
+    response_model=ApiResponse[BatchAssignmentResult],
+    name="ASSIGNMENT_BATCH_CREATE",
+    summary="Asignar fichas a varios becarios",
+)
+async def assign_students_batch(
+    tenant_id: UUID,
+    payload: BatchAssignRequest,
+    requester: ManagerDep,
+    service: BenefitServiceDep,
+) -> ApiResponse[BatchAssignmentResult]:
+    result = await service.assign_students(
+        requester,
+        tenant_id,
+        payload.student_ids,
+        overflow_to_waitlist=payload.overflow_to_waitlist,
+    )
+    return ApiResponse(data=result)
+
+
+@router.post(
+    "/tenants/{tenant_id}/waitlist",
+    response_model=ApiResponse[AssignmentResponse],
+    status_code=status.HTTP_201_CREATED,
+    name="WAITLIST_CREATE",
+    summary="Poner a un becario en lista de espera",
+)
+async def waitlist_student(
+    tenant_id: UUID,
+    payload: AssignStudentRequest,
+    requester: ManagerDep,
+    service: BenefitServiceDep,
+) -> ApiResponse[AssignmentResponse]:
+    assignment = await service.waitlist_student(requester, tenant_id, payload.student_id)
+    return ApiResponse(data=AssignmentResponse.from_assignment(assignment))
+
+
+@router.post(
+    "/tenants/{tenant_id}/waitlist:batch",
+    response_model=ApiResponse[BatchWaitlistResult],
+    name="WAITLIST_BATCH_CREATE",
+    summary="Poner a varios becarios en lista de espera",
+)
+async def waitlist_students_batch(
+    tenant_id: UUID,
+    payload: BatchStudentsRequest,
+    requester: ManagerDep,
+    service: BenefitServiceDep,
+) -> ApiResponse[BatchWaitlistResult]:
+    result = await service.waitlist_students(requester, tenant_id, payload.student_ids)
+    return ApiResponse(data=result)
 
 
 @router.delete(

@@ -1,3 +1,4 @@
+from collections.abc import Sequence
 from typing import Any
 from uuid import UUID
 
@@ -130,12 +131,24 @@ class StudentRepository:
         return await self.session.scalar(stmt) or 0
 
     async def find_by_id(
-        self, student_id: UUID, *, tenant_id: UUID | None = None
+        self,
+        student_id: UUID,
+        *,
+        tenant_id: UUID | None = None,
+        for_update: bool = False,
     ) -> Student | None:
         stmt = select(Student).where(Student.id == student_id)
         if tenant_id is not None:
             stmt = stmt.where(Student.tenant_id == tenant_id)
+        if for_update:
+            stmt = stmt.with_for_update(of=Student)
         return await self.session.scalar(stmt)
+
+    async def find_by_ids(self, student_ids: Sequence[UUID]) -> list[Student]:
+        if not student_ids:
+            return []
+        stmt = select(Student).where(Student.id.in_(student_ids))
+        return list(await self.session.scalars(stmt))
 
     async def find_by_student_number(
         self, student_number: str, *, tenant_id: UUID, exclude_id: UUID | None = None

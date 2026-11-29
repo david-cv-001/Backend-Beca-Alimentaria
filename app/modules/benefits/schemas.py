@@ -58,6 +58,34 @@ class SetCapacityRequest(CamelModel):
     capacity: int = Field(ge=0)
 
 
+class UpdatePeriodSlotsRequest(CamelModel):
+    total_slots: int = Field(ge=0)
+
+
+class BatchStudentsRequest(CamelModel):
+    student_ids: list[UUID] = Field(min_length=1, max_length=1000)
+
+
+class BatchAssignRequest(BatchStudentsRequest):
+    overflow_to_waitlist: bool = False
+
+
+class BatchConflict(CamelModel):
+    student_id: UUID
+    reason: str
+
+
+class BatchAssignmentResult(CamelModel):
+    assigned: int
+    waitlisted: int
+    conflicts: list[BatchConflict]
+
+
+class BatchWaitlistResult(CamelModel):
+    waitlisted: int
+    conflicts: list[BatchConflict]
+
+
 class CapacityResponse(CamelModel):
     tenant_id: UUID
     period_id: UUID | None
@@ -67,3 +95,6 @@ class CapacityResponse(CamelModel):
     available_slots: int
     waitlist_count: int
     is_override: bool
+    global_total_slots: int
+    global_assigned_count: int
+    global_available_slots: int
