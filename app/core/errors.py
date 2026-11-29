@@ -26,9 +26,11 @@ class AppException(Exception):
         message: str | None = None,
         errors: list[str] | None = None,
         process: str | None = None,
+        extra: dict[str, Any] | None = None,
     ) -> None:
         self.message = message or self.default_message
         self.errors = errors or []
+        self.extra = extra or {}
         if process is not None:
             self.process = process
         super().__init__(self.message)
@@ -59,8 +61,22 @@ class ConflictException(AppException):
     default_message = "Ya existe un registro con ese valor"
 
 
-def error_payload(process: str, message: str, errors: list[str] | None = None) -> dict[str, Any]:
-    return {"process": process, "message": message, "errors": errors or []}
+class AmbiguousCredentialException(ConflictException):
+    """La credencial resuelve a más de un becario; el cliente debe desambiguar."""
+
+    default_message = "AMBIGUOUS_CREDENTIAL"
+
+
+def error_payload(
+    process: str,
+    message: str,
+    errors: list[str] | None = None,
+    extra: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    payload: dict[str, Any] = {"process": process, "message": message, "errors": errors or []}
+    if extra:
+        payload.update(extra)
+    return payload
 
 
 def route_process(request: Request) -> str:
@@ -138,7 +154,9 @@ def register_exception_handlers(app: FastAPI) -> None:
     async def _handle_app_exception(request: Request, exc: AppException) -> JSONResponse:
         return JSONResponse(
             status_code=exc.status_code,
-            content=error_payload(exc.process or route_process(request), exc.message, exc.errors),
+            content=error_payload(
+                exc.process or route_process(request), exc.message, exc.errors, exc.extra
+            ),
         )
 
     # FastAPI responde 422 por defecto; se unifica a 400 con nuestro envelope.

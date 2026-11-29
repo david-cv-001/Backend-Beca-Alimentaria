@@ -165,3 +165,13 @@ class StudentRepository:
         self.session.add(student)
         await self.session.flush()
         return student
+
+    async def find_all_by_rfid(
+        self, rfid: str, *, tenant_id: UUID | None = None, active_only: bool = True
+    ) -> list[Student]:
+        stmt = select(Student).where(Student.rfid == rfid)
+        if tenant_id is not None:
+            stmt = stmt.where(Student.tenant_id == tenant_id)
+        if active_only:
+            stmt = stmt.where(Student.active.is_(True))
+        return list(await self.session.scalars(stmt.order_by(Student.student_number, Student.id)))

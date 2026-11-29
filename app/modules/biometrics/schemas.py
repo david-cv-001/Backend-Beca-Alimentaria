@@ -25,6 +25,7 @@ class VerificationResponse(CamelModel):
     similarity: float | None
     liveness_score: float | None
     model_version: str | None
+    attempt_id: UUID | None = None
 
 
 class EmbeddingDeleteResponse(CamelModel):

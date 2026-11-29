@@ -39,6 +39,12 @@ class TenantRepository:
         )
         return list(result)
 
+    async def find_active(self) -> list[Tenant]:
+        result = await self.session.scalars(
+            select(Tenant).where(Tenant.active.is_(True)).order_by(Tenant.name, Tenant.id)
+        )
+        return list(result)
+
     async def count(self) -> int:
         return await self.session.scalar(select(func.count()).select_from(Tenant)) or 0
 

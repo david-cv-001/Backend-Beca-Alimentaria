@@ -11,6 +11,7 @@ from app.core.config import settings
 from app.db.base import Base
 from app.db.session import get_session
 from app.main import app
+from app.modules.attendance import models as attendance_models  # noqa: F401
 from app.modules.benefits import models as benefits_models  # noqa: F401
 from app.modules.biometrics import models as biometrics_models  # noqa: F401
 from app.modules.students import models as students_models  # noqa: F401

@@ -166,13 +166,14 @@ class BiometricService:
         similarity: float | None,
         liveness_score: float | None,
     ) -> VerificationResponse:
-        await self._record_attempt(student, requester, result, similarity, liveness_score)
+        attempt = await self._record_attempt(student, requester, result, similarity, liveness_score)
         await self.repository.session.commit()
         return VerificationResponse(
             result=result,
             similarity=similarity,
             liveness_score=liveness_score,
             model_version=MODEL_VERSION,
+            attempt_id=attempt.id,
         )
 
     async def _record_attempt(
@@ -182,18 +183,18 @@ class BiometricService:
         result: str,
         similarity: float | None,
         liveness_score: float | None,
-    ) -> None:
-        await self.repository.add_attempt(
-            VerificationAttempt(
-                tenant_id=student.tenant_id,
-                student_id=student.id,
-                checker_id=requester.id,
-                result=result,
-                similarity=similarity,
-                liveness_score=liveness_score,
-                model_version=MODEL_VERSION,
-            )
+    ) -> VerificationAttempt:
+        attempt = VerificationAttempt(
+            tenant_id=student.tenant_id,
+            student_id=student.id,
+            checker_id=requester.id,
+            result=result,
+            similarity=similarity,
+            liveness_score=liveness_score,
+            model_version=MODEL_VERSION,
         )
+        await self.repository.add_attempt(attempt)
+        return attempt
 
     @staticmethod
     def _ensure_frame_count(frames: list[UploadFile]) -> None:
